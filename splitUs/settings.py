@@ -30,13 +30,22 @@ MIGRATION_MODULES = {
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+]
+
+try:
+    import whitenoise  # noqa: F401
+    MIDDLEWARE.append("whitenoise.middleware.WhiteNoiseMiddleware")
+except ImportError:
+    pass
+
+MIDDLEWARE.extend([
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-]
+])
 
 ROOT_URLCONF = "splitUs.urls"
 
@@ -73,7 +82,7 @@ WSGI_APPLICATION = "splitUs.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django_mongodb_backend",
-        "HOST": config("MONGODB_URI", default="mongodb+srv://mati68a:FranekDolas123@splitus.iei9lgg.mongodb.net/?retryWrites=true&w=majority"),
+        "HOST": config("MONGODB_URI", default="mongodb+srv://mati68a:<password>@splitus.iei9lgg.mongodb.net/?retryWrites=true&w=majority"),
         "NAME": "splitus",
     }
 }
@@ -92,6 +101,14 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+CSRF_TRUSTED_ORIGINS = config(
+    "CSRF_TRUSTED_ORIGINS",
+    default="https://*.onrender.com,http://127.0.0.1,http://localhost",
+).split(",")
+
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 LOGIN_URL = "/logowanie/"
 LOGIN_REDIRECT_URL = "/grupy/"
