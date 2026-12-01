@@ -58,42 +58,8 @@ class MenedzerRozliczen(models.Model):
             ),
         }
 
-    def przelicz_bilans(self) -> dict:
-        """Oblicza saldo netto każdego członka grupy.
-
-        Dodatnie saldo = inni są winni tej osobie.
-        Ujemne saldo   = ta osoba jest winna innym.
-        """
-        czlonkowie = self.grupa.pobierz_czlonkow()
-        bilans = {u.adres_email: Decimal("0") for u in czlonkowie}
-        nazwy = {u.adres_email: u.imie for u in czlonkowie}
-
-        # Wydatki: płatnik zyskuje, dłużnicy tracą
-        for wydatek in self.wydatki.prefetch_related("podzial__uzytkownik"):
-            ep = wydatek.platnik.adres_email
-            if ep in bilans:
-                bilans[ep] += wydatek.kwota
-            for podzial in wydatek.podzial.all():
-                ed = podzial.uzytkownik.adres_email
-                if ed in bilans:
-                    bilans[ed] -= podzial.kwota_do_oddania
-
-        # Spłaty: płatnik traci, odbiorca zyskuje
-        for splata in self.splaty.select_related("platnik", "odbiorca"):
-            ep = splata.platnik.adres_email
-            eo = splata.odbiorca.adres_email
-            if ep in bilans:
-                bilans[ep] -= splata.kwota
-            if eo in bilans:
-                bilans[eo] += splata.kwota
-
-        return {
-            email: {"imie": nazwy[email], "saldo": float(saldo)}
-            for email, saldo in bilans.items()
-        }
-
-    def pobierz_szczegolowy_bilans(self) -> list:
-        """Zwraca szczegółowe zestawienie bilansu per uczestnik do tabeli SplitUs."""
+    def _oblicz_bilans_czlonkow(self) -> dict:
+        """Oblicza szczegółowe kwoty wpłat, udziałów, spłat i salda netto per członek."""
         czlonkowie = self.grupa.pobierz_czlonkow()
         dane = {
             u.adres_email: {
@@ -110,14 +76,25 @@ class MenedzerRozliczen(models.Model):
             for u in czlonkowie
         }
 
-        for w in self.wydatki.prefetch_related("podzial__uzytkownik"):
+        for w in self.wydatki.select_related("platnik"):
             ep = w.platnik.adres_email
             if ep in dane:
                 dane[ep]["total_paid"] += w.kwota
-            for podzial in w.podzial.all():
+
+            podzialy = list(w.podzial.select_related("uzytkownik"))
+            suma_podzialu = Decimal("0.00")
+            platnik_w_podziale = False
+            for podzial in podzialy:
+                suma_podzialu += podzial.kwota_do_oddania
+                if podzial.uzytkownik_id == w.platnik_id:
+                    platnik_w_podziale = True
                 ed = podzial.uzytkownik.adres_email
                 if ed in dane:
                     dane[ed]["total_share"] += podzial.kwota_do_oddania
+
+            # Kompatybilność wsteczna dla starszych wydatków bez rekordu PodzialWydatku dla płatnika
+            if not platnik_w_podziale and suma_podzialu < w.kwota and ep in dane:
+                dane[ep]["total_share"] += w.kwota - suma_podzialu
 
         for s in self.splaty.select_related("platnik", "odbiorca"):
             ep = s.platnik.adres_email
@@ -127,12 +104,31 @@ class MenedzerRozliczen(models.Model):
             if eo in dane:
                 dane[eo]["settlements_received"] += s.kwota
 
-        wynik = []
         for d in dane.values():
             d["net_balance"] = (
                 (d["total_paid"] - d["total_share"])
                 + (d["settlements_paid"] - d["settlements_received"])
             )
+
+        return dane
+
+    def przelicz_bilans(self) -> dict:
+        """Oblicza saldo netto każdego członka grupy.
+
+        Dodatnie saldo = inni są winni tej osobie.
+        Ujemne saldo   = ta osoba jest winna innym.
+        """
+        dane = self._oblicz_bilans_czlonkow()
+        return {
+            email: {"imie": d["imie"], "saldo": float(d["net_balance"])}
+            for email, d in dane.items()
+        }
+
+    def pobierz_szczegolowy_bilans(self) -> list:
+        """Zwraca szczegółowe zestawienie bilansu per uczestnik do tabeli SplitUs."""
+        dane = self._oblicz_bilans_czlonkow()
+        wynik = []
+        for d in dane.values():
             if d["net_balance"] > 0:
                 d["status_text"] = "Otrzyma"
                 d["status_color"] = "text-emerald-700"

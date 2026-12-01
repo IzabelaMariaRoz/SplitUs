@@ -243,9 +243,12 @@ def edytuj_wydatek(request, pk):
     wydatek = get_object_or_404(Wydatek, pk=pk)
     grupa = wydatek.menedzer.grupa
     _sprawdz_czlonka(request, grupa)
+    stara_kwota = wydatek.kwota
     form = WydatekForm(request.POST or None, instance=wydatek, grupa=grupa)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        wydatek = form.save()
+        if wydatek.kwota != stara_kwota or not wydatek.podzial.exists():
+            WydatekRepository.przelicz_rowny_podzial(wydatek)
         messages.success(request, "Wydatek został zaktualizowany.")
         return redirect(f"{reverse('core:szczegoly_grupy', kwargs={'pk': grupa.pk})}?tab=expenses")
     return render(request, "wydatki/edytuj.html", {"form": form, "wydatek": wydatek, "grupa": grupa})
