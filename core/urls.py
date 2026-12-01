@@ -33,6 +33,7 @@ urlpatterns = [
     path("splaty/<object_id:pk>/ureguluj/", views.ureguluj_splate, name="ureguluj_splate"),
     # Zaproszenia
     path("zaproszenia/", views.lista_zaproszen, name="lista_zaproszen"),
+    path("api/zaproszenia/", views.zaproszenia_api, name="zaproszenia_api"),
     path("zaproszenia/<object_id:pk>/akceptuj/", views.akceptuj_zaproszenie, name="akceptuj_zaproszenie"),
     path("zaproszenia/<object_id:pk>/odrzuc/", views.odrzuc_zaproszenie, name="odrzuc_zaproszenie"),
 ]

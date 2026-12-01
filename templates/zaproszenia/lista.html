@@ -13,6 +13,9 @@
         </p>
     </div>
 
+    <div id="csrf-template" class="hidden">{{ csrf_input }}</div>
+
+    <div id="invitations-container" data-signature="{% for z in zaproszenia %}{{ z.pk }}:{{ z.data_wyslania.timestamp()|int }}{% if not loop.last %},{% endif %}{% endfor %}">
     {% if zaproszenia %}
     <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
         <div class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -70,5 +73,148 @@
         </a>
     </div>
     {% endif %}
+    </div>
 </div>
+
+<script>
+    window.renderInvitationsList = function(items) {
+        const container = document.getElementById('invitations-container');
+        if (!container) return;
+
+        const nextSignature = items.map(function(i) {
+            return i.id + ':' + i.timestamp;
+        }).join(',');
+        if (container.dataset.signature === nextSignature) {
+            return;
+        }
+        container.dataset.signature = nextSignature;
+
+        const csrfInput = document.querySelector('#csrf-template input[name="csrfmiddlewaretoken"]');
+        const csrfToken = csrfInput ? csrfInput.value : '';
+
+        container.replaceChildren();
+
+        if (!items.length) {
+            const emptyBox = document.createElement('div');
+            emptyBox.className = 'rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center shadow-xs';
+
+            const iconWrap = document.createElement('div');
+            iconWrap.className = 'mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700';
+            const mailIcon = document.createElement('i');
+            mailIcon.setAttribute('data-lucide', 'mail');
+            mailIcon.className = 'h-6 w-6';
+            iconWrap.appendChild(mailIcon);
+
+            const heading = document.createElement('h3');
+            heading.className = 'mt-4 font-display text-base font-semibold text-slate-900 dark:text-white';
+            heading.textContent = 'Brak oczekujących zaproszeń';
+
+            const desc = document.createElement('p');
+            desc.className = 'mt-1 text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto';
+            desc.textContent = 'Gdy ktoś zaprosi Cię do nowej grupy, zobaczysz powiadomienie w tym miejscu.';
+
+            const backLink = document.createElement('a');
+            backLink.href = "{{ url('core:lista_grup') }}";
+            backLink.className = 'mt-5 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors no-underline';
+            backLink.textContent = '← Wróć do grup';
+
+            emptyBox.append(iconWrap, heading, desc, backLink);
+            container.appendChild(emptyBox);
+            lucide.createIcons();
+            return;
+        }
+
+        const cardWrap = document.createElement('div');
+        cardWrap.className = 'overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs';
+        const listWrap = document.createElement('div');
+        listWrap.className = 'divide-y divide-slate-100 dark:divide-slate-800';
+
+        items.forEach(function(item) {
+            const row = document.createElement('div');
+            row.className = 'flex flex-col sm:flex-row sm:items-center sm:justify-between p-5 gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors';
+
+            const left = document.createElement('div');
+            left.className = 'flex items-start gap-4';
+
+            const iconSpan = document.createElement('span');
+            iconSpan.className = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400';
+            const mailIcon = document.createElement('i');
+            mailIcon.setAttribute('data-lucide', 'mail');
+            mailIcon.className = 'h-5 w-5';
+            iconSpan.appendChild(mailIcon);
+
+            const info = document.createElement('div');
+            const title = document.createElement('h3');
+            title.className = 'font-display text-base font-bold text-slate-900 dark:text-white';
+            title.textContent = item.grupa_nazwa;
+
+            const sender = document.createElement('p');
+            sender.className = 'text-xs text-slate-500 dark:text-slate-400 mt-0.5';
+            sender.append('Zaproszenie od: ');
+            const senderName = document.createElement('strong');
+            senderName.className = 'font-medium text-slate-800 dark:text-slate-200';
+            senderName.textContent = item.zapraszajacy_imie;
+            sender.append(senderName, ' (' + item.zapraszajacy_email + ')');
+
+            const sentAt = document.createElement('p');
+            sentAt.className = 'text-[11px] text-slate-400 dark:text-slate-500 mt-1';
+            sentAt.textContent = 'Wysłano: ' + item.data_wyslania;
+
+            info.append(title, sender, sentAt);
+            left.append(iconSpan, info);
+
+            const actions = document.createElement('div');
+            actions.className = 'flex items-center gap-2.5 sm:self-center';
+
+            function buildActionForm(actionUrl, buttonClass, iconName, labelText) {
+                const form = document.createElement('form');
+                form.method = 'post';
+                form.action = actionUrl;
+
+                const tokenInput = document.createElement('input');
+                tokenInput.type = 'hidden';
+                tokenInput.name = 'csrfmiddlewaretoken';
+                tokenInput.value = csrfToken;
+                form.appendChild(tokenInput);
+
+                const btn = document.createElement('button');
+                btn.type = 'submit';
+                btn.className = buttonClass;
+                if (iconName) {
+                    const icon = document.createElement('i');
+                    icon.setAttribute('data-lucide', iconName);
+                    icon.className = 'h-3.5 w-3.5';
+                    const span = document.createElement('span');
+                    span.textContent = labelText;
+                    btn.append(icon, span);
+                } else {
+                    btn.textContent = labelText;
+                }
+                form.appendChild(btn);
+                return form;
+            }
+
+            const rejectForm = buildActionForm(
+                item.odrzuc_url,
+                'rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shadow-2xs',
+                null,
+                'Odrzuć'
+            );
+            const acceptForm = buildActionForm(
+                item.akceptuj_url,
+                'inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors cursor-pointer shadow-xs',
+                'check',
+                'Dołącz do grupy'
+            );
+
+            actions.append(rejectForm, acceptForm);
+            row.append(left, actions);
+            listWrap.appendChild(row);
+        });
+
+        cardWrap.appendChild(listWrap);
+        container.appendChild(cardWrap);
+        lucide.createIcons();
+    };
+</script>
 {% endblock %}

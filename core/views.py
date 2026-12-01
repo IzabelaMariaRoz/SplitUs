@@ -3,8 +3,10 @@ from decimal import Decimal
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
@@ -357,6 +359,26 @@ def ureguluj_splate(request, pk):
 def lista_zaproszen(request):
     zaproszenia = ZaproszenieRepository.pobierz_oczekujace(request.user)
     return render(request, "zaproszenia/lista.html", {"zaproszenia": zaproszenia})
+
+
+@login_required
+def zaproszenia_api(request):
+    """Zwraca listę oczekujących zaproszeń zalogowanego użytkownika jako JSON."""
+    zaproszenia = list(ZaproszenieRepository.pobierz_oczekujace(request.user))
+    items = [
+        {
+            "id": str(z.pk),
+            "timestamp": int(z.data_wyslania.timestamp()),
+            "grupa_nazwa": z.grupa.nazwa,
+            "zapraszajacy_imie": z.zapraszajacy.imie,
+            "zapraszajacy_email": z.zapraszajacy.adres_email,
+            "data_wyslania": timezone.localtime(z.data_wyslania).strftime("%d.%m.%Y, %H:%M"),
+            "akceptuj_url": reverse("core:akceptuj_zaproszenie", kwargs={"pk": z.pk}),
+            "odrzuc_url": reverse("core:odrzuc_zaproszenie", kwargs={"pk": z.pk}),
+        }
+        for z in zaproszenia
+    ]
+    return JsonResponse({"count": len(items), "items": items})
 
 
 @login_required
